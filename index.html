@@ -76,7 +76,7 @@
     history.pushState({tool:true}, '');
   }
   function goHome() { view.style.display = 'none'; home.style.display = 'flex'; frame.src = 'about:blank'; }
-  document.querySelectorAll('.tile[data-url]').forEach(b => b.addEventListener('click', () => openTool(b)));
+  document.querySelectorAll('.tile[data-url]').forEach(b => b.addEventListener('click', () => location.href = b.dataset.url));
   document.getElementById('back').addEventListener('click', () => history.back());
   window.addEventListener('popstate', goHome);
 </script>
