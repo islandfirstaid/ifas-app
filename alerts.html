@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Alerts - Island First Aid Services</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#c8102e">
+<meta name="robots" content="noindex">
+<style>
+  * { box-sizing:border-box; margin:0; }
+  body { font-family:-apple-system,"Segoe UI",Roboto,sans-serif; background:#f5f5f7; color:#1d1d1f;
+         padding:calc(env(safe-area-inset-top) + 20px) 20px 40px; display:flex; justify-content:center; }
+  main { width:100%; max-width:420px; }
+  a.back { color:#c8102e; text-decoration:none; font-size:17px; display:inline-block; padding:8px 0; }
+  h1 { font-size:24px; margin:12px 0 6px; }
+  p { line-height:1.45; margin:10px 0; color:#48484a; }
+  .card { background:#fff; border-radius:16px; padding:18px; margin-top:16px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+  label { font-weight:600; display:block; margin-bottom:8px; }
+  input { width:100%; font:inherit; font-size:18px; padding:14px; border:1px solid #c7c7cc; border-radius:12px;
+          text-transform:uppercase; letter-spacing:1px; }
+  button { width:100%; font:inherit; font-size:18px; font-weight:600; padding:15px; border:0; border-radius:12px;
+           background:#c8102e; color:#fff; margin-top:14px; cursor:pointer; }
+  button.plain { background:#e5e5ea; color:#1d1d1f; }
+  button:disabled { opacity:.5; }
+  ol { padding-left:22px; line-height:1.6; }
+  #status { font-weight:600; }
+  [hidden] { display:none !important; }
+</style>
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+</head>
+<body>
+<main>
+  <a class="back" href="./">&#8249; Home</a>
+  <h1>Alerts</h1>
+  <p>Get alerts from Island First Aid Services on this phone, like a new stop or a reminder to close your course.</p>
+
+  <div class="card" id="install" hidden>
+    <p><b>Open this from your home screen first.</b></p>
+    <ol>
+      <li>In Safari, tap the Share button.</li>
+      <li>Tap <b>Add to Home Screen</b>.</li>
+      <li>Open IFAS from the new icon, then tap <b>Alerts</b>.</li>
+    </ol>
+  </div>
+
+  <div class="card" id="setup" hidden>
+    <label for="code">Your alert code</label>
+    <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <button id="on" disabled>Turn on alerts</button>
+  </div>
+
+  <div class="card" id="active" hidden>
+    <p>Alerts are on for this phone.</p>
+    <button id="off" class="plain">Turn off alerts</button>
+  </div>
+
+  <p id="status" role="status"></p>
+</main>
+<script>
+  // The App ID is public by design. Never put the OneSignal API key in this file: the repo is public.
+  var APP_ID = "c15f879d-9826-4707-bd48-6d28df1d4927";
+  // Codes look like ABCD-EFGH-JKLM. Only the person and Creator know theirs.
+  var CODE_SHAPE = /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/;
+  var $ = function (id) { return document.getElementById(id); };
+  function say(t) { $("status").textContent = t; }
+  function show(id) { ["install", "setup", "active"].forEach(function (x) { $(x).hidden = x !== id; }); }
+
+  var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var fromIcon = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+
+  if (isIOS && !fromIcon) {
+    show("install");
+  } else {
+    show("setup");
+    say("Loading...");
+    var slow = setTimeout(function () { say("Alerts couldn't load. Check your connection and open this page again."); }, 15000);
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    OneSignalDeferred.push(async function (OneSignal) {
+      try {
+        await OneSignal.init({ appId: APP_ID });
+        clearTimeout(slow);
+        if (!OneSignal.Notifications.isPushSupported()) { say("This browser can't get alerts."); return; }
+        var sub = OneSignal.User.PushSubscription;
+        if (OneSignal.Notifications.permission && sub.optedIn && OneSignal.User.externalId) { show("active"); }
+        say("");
+        $("on").disabled = false;
+
+        $("on").onclick = async function () {
+          var code = $("code").value.trim().toUpperCase();
+          if (!CODE_SHAPE.test(code)) { say("That code doesn't look right. It's three groups of four, like ABCD-EFGH-JKLM."); return; }
+          $("on").disabled = true;
+          say("Turning on...");
+          try {
+            // First thing after the tap, because iPhones only allow the question then.
+            await OneSignal.Notifications.requestPermission();
+            if (!OneSignal.Notifications.permission) {
+              say("Notifications are blocked for this app. Allow them in your phone's settings, then try again.");
+              return;
+            }
+            await OneSignal.login(code);
+            await sub.optIn();
+            $("code").value = "";
+            show("active");
+            say("");
+          } catch (e) {
+            say("That didn't work. Try once more.");
+          } finally {
+            $("on").disabled = false;
+          }
+        };
+
+        $("off").onclick = async function () {
+          await sub.optOut();
+          await OneSignal.logout();
+          show("setup");
+          say("Alerts are off for this phone.");
+        };
+      } catch (e) {
+        clearTimeout(slow);
+        say("Alerts couldn't start. Close the app and try again.");
+      }
+    });
+  }
+</script>
+</body>
+</html>
